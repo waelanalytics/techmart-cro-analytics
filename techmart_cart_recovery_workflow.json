@@ -1,0 +1,134 @@
+{
+  "name": "TechMart Abandoned Cart Recovery & ROI Pipeline",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 30
+            }
+          ]
+        }
+      },
+      "id": "1",
+      "name": "Cron Trigger (Every 30 Min)",
+      "type": "n8n-nodes-base.cron",
+      "typeVersion": 1,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT session_id, user_id, region, cart_value, shipping_fee, abandonment_reason, traffic_channel FROM techmart_sessions WHERE is_abandoned = 1 ORDER BY session_id DESC LIMIT 1;"
+      },
+      "id": "2",
+      "name": "MySQL: Fetch Abandoned Cart from TechMart",
+      "type": "n8n-nodes-base.mySql",
+      "typeVersion": 1,
+      "position": [460, 300],
+      "credentials": {
+        "mySql": {
+          "id": "1",
+          "name": "Kolomotah MySQL Localhost"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=[System Role: Senior E-Commerce Retention & CRO Specialist]\n\nCustomer ID: {{$json.user_id}}\nCart Value: ${{$json.cart_value}}\nShipping Fee: ${{$json.shipping_fee}}\nAbandonment Reason: {{$json.abandonment_reason}}\nRegion: {{$json.region}}\n\nTask: Write a high-converting, friendly, and persuasive cart recovery message (suitable for WhatsApp / Email). Address their specific drop-off friction (e.g. if shipping shock: offer free shipping or code TECH10 for 10% off). Keep it under 60 words with an urgent call-to-action button to complete their order.",
+        "hasOutputParser": false
+      },
+      "id": "3",
+      "name": "Gemini AI Recovery Copywriter",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.4,
+      "position": [680, 300]
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-2.0-flash",
+        "options": {}
+      },
+      "id": "4",
+      "name": "Google Gemini Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [680, 500],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "1",
+          "name": "Google Gemini API Key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "1198697056",
+        "text": "=🚨 <b>TechMart Cart Recovery Alert</b>\n\n👤 <b>Customer:</b> {{$node[\"MySQL: Fetch Abandoned Cart from TechMart\"].json[\"user_id\"]}}\n🛒 <b>Cart Value:</b> ${{$node[\"MySQL: Fetch Abandoned Cart from TechMart\"].json[\"cart_value\"]}}\n⚠️ <b>Drop-off Cause:</b> {{$node[\"MySQL: Fetch Abandoned Cart from TechMart\"].json[\"abandonment_reason\"]}}\n📍 <b>Region:</b> {{$node[\"MySQL: Fetch Abandoned Cart from TechMart\"].json[\"region\"]}}\n\n💬 <b>Generated Recovery Offer (WhatsApp/Email):</b>\n{{$json.text}}\n\n---\n🎯 <i>Automated retention triggered to recover lost revenue!</i>",
+        "additionalFields": {
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "5",
+      "name": "Send Recovery Alert to Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [920, 300],
+      "credentials": {
+        "telegramApi": {
+          "id": "1",
+          "name": "Kolomotah Telegram Bot"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Cron Trigger (Every 30 Min)": {
+      "main": [
+        [
+          {
+            "node": "MySQL: Fetch Abandoned Cart from TechMart",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MySQL: Fetch Abandoned Cart from TechMart": {
+      "main": [
+        [
+          {
+            "node": "Gemini AI Recovery Copywriter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Gemini AI Recovery Copywriter",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini AI Recovery Copywriter": {
+      "main": [
+        [
+          {
+            "node": "Send Recovery Alert to Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}
